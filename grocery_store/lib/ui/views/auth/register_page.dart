@@ -101,7 +101,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                       if (value == null || value.isEmpty) {
                         return 'Ingrese su correo electrónico';
                       }
-                      if (!_emailRegExp.hasMatch(value)) {
+                      if (!_emailRegExp.hasMatch(value.trim())) {
                         return 'Ingrese un correo válido';
                       }
                       return null;
