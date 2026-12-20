@@ -1,11 +1,13 @@
-import 'dart:developer';
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:grocery_store/core/errors/failure.dart';
 import 'package:grocery_store/data/repositories/local/prefs.dart';
 
 class LoginProvider with ChangeNotifier {
+  static const String _unexpectedError =
+      'Ocurrió un error inesperado. Inténtalo de nuevo.';
+
   bool _isPasswordVisible = false;
   bool _isPasswordConfirmVisible = false;
   bool _isLoading = false;
@@ -39,31 +41,24 @@ class LoginProvider with ChangeNotifier {
 
     try {
       await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
+        // Copy-pasted emails often carry spaces.
+        email: email.trim(),
         password: password,
       );
 
-      _isLoggedIn = true; // <-- CAMBIAMOS EL ESTADO A TRUE SI ES EXITOSO
+      _isLoggedIn = true;
       _isLoading = false;
       notifyListeners();
-
-      print("¡Inicio de sesión exitoso!");
     } on FirebaseAuthException catch (e) {
       _isLoading = false;
-      if (e.code == 'user-not-found') {
-        _errorMessage = 'No se encontró un usuario con ese correo electrónico.';
-      } else if (e.code == 'wrong-password') {
-        _errorMessage = 'Contraseña incorrecta. Inténtelo de nuevo.';
-      } else {
-        _errorMessage = 'Ocurrió un error inesperado. Inténtelo de nuevo.';
-      }
+      _errorMessage = AuthFailure.fromCode(e.code).message;
       notifyListeners();
-      print("Error de Firebase: $_errorMessage");
+      debugPrint('Login error: ${e.code}');
     } catch (e) {
       _isLoading = false;
-      _errorMessage = 'Ocurrió un error inesperado: $e';
+      _errorMessage = _unexpectedError;
       notifyListeners();
-      print("Error desconocido: $_errorMessage");
+      debugPrint('Login unexpected error: $e');
     }
   }
 
@@ -79,7 +74,7 @@ class LoginProvider with ChangeNotifier {
       // Ya no necesitamos manejar _isLoggedIn, el StreamBuilder en main.dart lo hará por nosotros.
     } catch (e) {
       _errorMessage = 'Ocurrió un error al cerrar sesión.';
-      print("Error al cerrar sesión: $e");
+      debugPrint('Sign out error: $e');
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -101,7 +96,7 @@ class LoginProvider with ChangeNotifier {
       // 1. Crear el usuario en Firebase Authentication
       userCredential =
           await FirebaseAuth.instance.createUserWithEmailAndPassword(
-        email: email,
+        email: email.trim(),
         password: password,
       );
 
@@ -112,7 +107,7 @@ class LoginProvider with ChangeNotifier {
 
         await _firestore.collection('users').doc(user.uid).set({
           'name': name,
-          'email': email,
+          'email': email.trim(),
           'phone': phone,
           'createdAt':
               FieldValue.serverTimestamp(), // Marca de tiempo del servidor
@@ -124,23 +119,17 @@ class LoginProvider with ChangeNotifier {
 
       _isLoading = false;
       notifyListeners();
-      print("¡Registro exitoso y datos guardados en Firestore!");
     } on FirebaseAuthException catch (e) {
-      // Manejo de errores de Auth...
       _isLoading = false;
-      if (e.code == 'weak-password') {
-        _errorMessage = 'La contraseña es demasiado débil.';
-      } else if (e.code == 'email-already-in-use') {
-        _errorMessage = 'Ya existe una cuenta con ese correo electrónico.';
-      } else {
-        _errorMessage = 'Error de registro: ${e.message}';
-      }
+      _errorMessage = AuthFailure.fromCode(e.code).message;
       notifyListeners();
+      debugPrint('Sign up error: ${e.code}');
       userCredential = null;
     } catch (e) {
       _isLoading = false;
-      _errorMessage = 'Ocurrió un error inesperado: ${e.toString()}';
+      _errorMessage = _unexpectedError;
       notifyListeners();
+      debugPrint('Sign up unexpected error: $e');
 
       // 🚨 PASO CRÍTICO: Si la escritura en Firestore falla, elimina el usuario de AUTH.
       if (FirebaseAuth.instance.currentUser != null) {
@@ -160,24 +149,17 @@ class LoginProvider with ChangeNotifier {
 
     try {
       // 1. Llamar al método de Firebase para enviar el enlace
-      await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
+      await FirebaseAuth.instance.sendPasswordResetEmail(email: email.trim());
 
       // 2. Si el envío es exitoso
       _isResetLinkSent = true;
       _isLoading = false;
       notifyListeners();
-
-      log("Enlace de restablecimiento enviado a $email");
     } on FirebaseAuthException catch (e) {
       _isLoading = false;
-      if (e.code == 'user-not-found') {
-        _errorMessage = 'No hay usuario registrado con ese correo.';
-      } else if (e.code == 'invalid-email') {
-        _errorMessage = 'El formato del correo electrónico es inválido.';
-      } else {
-        _errorMessage = 'Error: No se pudo enviar el enlace de recuperación.';
-      }
+      _errorMessage = AuthFailure.fromCode(e.code).message;
       notifyListeners();
+      debugPrint('Password reset error: ${e.code}');
     } catch (e) {
       _isLoading = false;
       _errorMessage =

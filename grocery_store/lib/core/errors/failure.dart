@@ -80,17 +80,27 @@ class AuthFailure extends Failure {
     super.code,
   });
 
+  /// Message shown when the email/password pair is not valid.
+  ///
+  /// Firebase projects with email enumeration protection (the default since
+  /// 2023) answer `invalid-credential` both for an unknown email and for a
+  /// wrong password; older projects still send `user-not-found` /
+  /// `wrong-password`. All of them get the same message on purpose, so the
+  /// app does not reveal which emails have an account.
+  static const String invalidCredentialsMessage =
+      'Correo o contraseña incorrectos.';
+
   factory AuthFailure.fromCode(String code) {
     switch (code) {
+      case 'invalid-credential':
+      case 'INVALID_LOGIN_CREDENTIALS':
       case 'user-not-found':
-        return const AuthFailure(
-          message: 'No existe un usuario con ese correo electrónico',
-          code: 'user-not-found',
-        );
       case 'wrong-password':
+        return AuthFailure(message: invalidCredentialsMessage, code: code);
+      case 'missing-password':
         return const AuthFailure(
-          message: 'Contraseña incorrecta',
-          code: 'wrong-password',
+          message: 'Ingresa tu contraseña',
+          code: 'missing-password',
         );
       case 'invalid-email':
         return const AuthFailure(
@@ -122,9 +132,14 @@ class AuthFailure extends Failure {
           message: 'Error de red. Verifica tu conexión a internet',
           code: 'network-request-failed',
         );
+      case 'operation-not-allowed':
+        return const AuthFailure(
+          message: 'El inicio de sesión con correo no está habilitado',
+          code: 'operation-not-allowed',
+        );
       default:
         return AuthFailure(
-          message: 'Error de autenticación: $code',
+          message: 'No se pudo completar la operación. Inténtalo de nuevo.',
           code: code,
         );
     }

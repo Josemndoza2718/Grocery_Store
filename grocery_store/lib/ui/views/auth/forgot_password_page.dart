@@ -84,7 +84,7 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                       if (value == null || value.isEmpty) {
                         return 'El correo no puede estar vacío';
                       }
-                      if (!_emailRegExp.hasMatch(value)) {
+                      if (!_emailRegExp.hasMatch(value.trim())) {
                         return 'Ingrese un correo válido';
                       }
                       return null;
@@ -135,7 +135,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
         ),
         const SizedBox(height: 16),
         Text(
-          'Hemos enviado un enlace seguro de restablecimiento de contraseña a:',
+          'Si existe una cuenta con este correo, te enviamos un enlace para '
+          'restablecer la contraseña (revisa también la carpeta de spam):',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 16, color: Colors.grey[700]),
         ),

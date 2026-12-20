@@ -20,8 +20,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   final RegExp _emailRegExp =
       RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$');
-  final RegExp _passwordRegExp = RegExp(
-      r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+{}\[\]:;<>,.?~\\-]).{8,}$');
 
   @override
   void dispose() {
@@ -67,7 +65,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       if (value == null || value.isEmpty) {
                         return 'Por favor, ingrese su correo electrónico';
                       }
-                      if (!_emailRegExp.hasMatch(value)) {
+                      if (!_emailRegExp.hasMatch(value.trim())) {
                         return 'Por favor, ingrese un correo válido';
                       }
                       return null;
@@ -94,11 +92,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     validator: (value) {
+                      // Only the registration enforces the password policy:
+                      // here any existing password must be accepted.
                       if (value == null || value.isEmpty) {
                         return 'Por favor, ingrese su contraseña';
-                      }
-                      if (!_passwordRegExp.hasMatch(value)) {
-                        return 'La contraseña no cumple con los requisitos.';
                       }
                       return null;
                     },
