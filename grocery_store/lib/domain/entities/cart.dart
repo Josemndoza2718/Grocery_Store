@@ -85,7 +85,9 @@ class Cart {
       'payPart': payPart,
       'total': total,
       'totalItems': totalItems,
-      'products': products.map((p) => p.toJson()).toList(),
+      // Without inline thumbnails: the cart shows them from the catalog.
+      'products':
+          products.map((p) => p.toJson(includeInlineImage: false)).toList(),
       'createdAt': createdAt.toIso8601String(),
       'updatedAt': updatedAt.toIso8601String(),
       'payAt': payAt?.toIso8601String(),

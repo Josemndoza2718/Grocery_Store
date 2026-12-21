@@ -1,14 +1,13 @@
-import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:grocery_store/domain/entities/cart.dart';
 import 'package:grocery_store/domain/entities/product.dart';
 import 'package:grocery_store/core/resource/colors.dart';
-import 'package:grocery_store/core/resource/images.dart';
 import 'package:grocery_store/core/utils/extension.dart';
 import 'package:grocery_store/ui/view_model/providers/cart_view_model.dart';
 import 'package:intl/intl.dart';
+import 'package:grocery_store/ui/widgets/product_image_view.dart';
 import 'package:provider/provider.dart';
 import 'package:grocery_store/ui/widgets/FloatingMessage.dart';
 
@@ -448,6 +447,16 @@ class CardsProducts extends StatelessWidget {
   final Product product;
   final Map<String, TextEditingController> quantityControllers;
 
+  /// Carts store their products without inline thumbnails (to keep the
+  /// document small): show the current image of the product in the catalog,
+  /// falling back to the one saved in the cart (internet URL or old path).
+  String _imageOf(Product product) {
+    for (final p in widget.listProducts ?? const <Product>[]) {
+      if (p.id == product.id && p.image.isNotEmpty) return p.image;
+    }
+    return product.image;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -495,29 +504,11 @@ class CardsProducts extends StatelessWidget {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(10),
-                    child: product.image.contains('http')
-                        ? Image.network(
-                            product.image,
-                            height: double.infinity,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) {
-                              return const Icon(Icons.error,
-                                  color: AppColors.red);
-                            },
-                          )
-                        : Image.file(
-                            File(product.image),
-                            height: double.infinity,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) {
-                              return Image.asset(
-                                AppImages.imageNotFound,
-                                fit: BoxFit.cover,
-                              );
-                            },
-                          ),
+                    child: ProductImageView(
+                      image: _imageOf(product),
+                      height: double.infinity,
+                      width: double.infinity,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
