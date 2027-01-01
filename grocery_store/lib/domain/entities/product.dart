@@ -31,14 +31,19 @@ class Product {
   @override
   int get hashCode => id.hashCode;
 
-  Map<String, dynamic> toJson() {
+  /// With [includeInlineImage] false, an inline thumbnail (data URI) is
+  /// replaced by an empty string. Carts and sales embed copies of their
+  /// products: they must not carry the thumbnail, or a big cart could exceed
+  /// Firestore's 1 MiB document limit. Internet URLs are always kept.
+  Map<String, dynamic> toJson({bool includeInlineImage = true}) {
     return {
       'id': id,
       'userId': userId,
       'name': name,
       'description': description,
       'price': price,
-      'imageUrl': image,
+      'imageUrl':
+          !includeInlineImage && image.startsWith('data:image/') ? '' : image,
       'idStock': idStock,
       'stockQuantity': stockQuantity,
       'quantity': quantityToBuy,

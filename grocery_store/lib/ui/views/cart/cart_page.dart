@@ -5,6 +5,7 @@ import 'package:grocery_store/core/resource/colors.dart';
 import 'package:grocery_store/domain/entities/store.dart';
 import 'package:grocery_store/ui/views/cart/widgets/shop_list_widget.dart';
 import 'package:grocery_store/ui/view_model/providers/cart_view_model.dart';
+import 'package:grocery_store/ui/view_model/providers/home_view_model.dart';
 import 'package:grocery_store/ui/widgets/FloatingMessage.dart';
 import 'package:provider/provider.dart';
 
@@ -25,7 +26,8 @@ class CartPage extends StatelessWidget {
               if (provider.visibleCarts.isNotEmpty)
                 ShopListWidget(
                   listCarts: provider.visibleCarts.reversed.toList(),
-                  listProducts: provider.listProducts,
+                  // Live catalog: carts take the product images from it.
+                  listProducts: context.watch<HomeViewModel>().listProducts,
                   isActivePanel: provider.isActivePanel,
                   moneyConversion: context.watch<Store>().exchangeRate,
                   onTapPanel: (index) => provider.isActiveListPanel(index),

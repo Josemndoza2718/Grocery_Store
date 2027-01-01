@@ -1,21 +1,16 @@
-import 'dart:developer';
-import 'dart:io';
-
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:grocery_store/core/resource/custom_dialgos.dart';
 import 'package:grocery_store/domain/entities/product.dart';
 import 'package:grocery_store/core/resource/colors.dart';
-import 'package:grocery_store/core/resource/images.dart';
 import 'package:grocery_store/core/utils/extension.dart';
 import 'package:grocery_store/ui/views/home/widgets/decimal_widget.dart';
 import 'package:grocery_store/ui/widgets/final_text_form_field.dart';
 import 'package:grocery_store/ui/widgets/general_button.dart';
 import 'package:grocery_store/ui/widgets/general_textformfield.dart';
+import 'package:grocery_store/ui/widgets/product_image_view.dart';
+import 'package:grocery_store/core/utils/product_image.dart';
 import 'package:grocery_store/ui/view_model/providers/add_product_view_model.dart';
 import 'package:grocery_store/ui/view_model/providers/home_view_model.dart';
-import 'package:grocery_store/core/utils/phone_image.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -57,6 +52,10 @@ class _AddProductPageState extends State<AddProductPage> {
         TextEditingController(text: widget.product?.price.toString());
     _stockEditQuantityController =
         TextEditingController(text: widget.product?.stockQuantity.toString());
+
+    // The view model is shared by every opening of this form: start from the
+    // product's current image when editing, or from none when creating.
+    context.read<AddProductViewModel>().startEditing(widget.product);
   }
 
   @override
@@ -78,84 +77,39 @@ class _AddProductPageState extends State<AddProductPage> {
     _idStockController.clear();
   }
 
-  Future<void> _createProduct({required Product product}) async {
-    final provider = Provider.of<AddProductViewModel>(context, listen: false);
+  Future<void> _createProduct({required Product product}) =>
+      _save(product, isUpdate: false);
 
-    if (_formKey.currentState!.validate()) {
-      try {
-        await provider.createProduct(product);
+  Future<void> _updateProduct({required Product product}) =>
+      _save(product, isUpdate: true);
 
-        // 1. Mostrar feedback de éxito
-        if (mounted) {
-          /* ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('✅ Producto creado exitosamente.')),
-          ); */
+  Future<void> _save(Product product, {required bool isUpdate}) async {
+    if (!_formKey.currentState!.validate()) return;
+    final provider = context.read<AddProductViewModel>();
+    final failure = isUpdate
+        ? await provider.updateProduct(product)
+        : await provider.createProduct(product);
+    if (!mounted) return;
 
-          log('✅ Producto creado exitosamente.');
-
-          // 2. Resetear el formulario y navegar de vuelta
-          _resetForm();
-          Navigator.pop(context); // Volver a AdminHomeScreen
-        }
-      } catch (e) {
-        // 3. Mostrar diálogo de error
-        if (mounted) {
-          showDialog(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text('Error al crear'),
-              content: Text(provider.errorMessage),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Ok'),
-                ),
-              ],
+    if (failure != null) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(isUpdate ? 'Error al actualizar' : 'Error al crear'),
+          content: Text(failure.message),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Ok'),
             ),
-          );
-        }
-      }
+          ],
+        ),
+      );
+      return;
     }
-  }
-
-  Future<void> _updateProduct({required Product product}) async {
-    final provider = Provider.of<AddProductViewModel>(context, listen: false);
-
-    if (_formKey.currentState!.validate()) {
-      try {
-        await provider.updateProduct(product);
-
-        // 1. Mostrar feedback de éxito
-        if (mounted) {
-          /* ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('✅ Producto creado exitosamente.')),
-          ); */
-
-          log('✅ Producto actualizado exitosamente.');
-
-          // 2. Resetear el formulario y navegar de vuelta
-          _resetForm();
-          Navigator.pop(context); // Volver a AdminHomeScreen
-        }
-      } catch (e) {
-        // 3. Mostrar diálogo de error
-        if (mounted) {
-          showDialog(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text('Error al crear'),
-              content: Text(provider.errorMessage),
-              actions: <Widget>[
-                TextButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Ok'),
-                ),
-              ],
-            ),
-          );
-        }
-      }
-    }
+    _resetForm();
+    provider.clearData();
+    Navigator.pop(context);
   }
 
   @override
@@ -310,10 +264,11 @@ class _AddProductPageState extends State<AddProductPage> {
                                         description:
                                             descriptionEditController.text,
                                         price: double.tryParse(price) ?? 0.0,
-                                        image: provider.urlImage.isEmpty
-                                            ? provider.galleryImage?.path ?? ''
-                                            : provider.urlImage,
-                                        idStock: _idStockController.text,
+                                        image: provider.image,
+                                        // Not editable in this form: keep
+                                        // the current values.
+                                        idStock: widget.product!.idStock,
+                                        createdAt: widget.product!.createdAt,
                                         stockQuantity: int.tryParse(
                                                 _stockEditQuantityController
                                                     .text) ??
@@ -336,9 +291,7 @@ class _AddProductPageState extends State<AddProductPage> {
                                         description:
                                             _descriptionController.text,
                                         price: double.tryParse(price) ?? 0.0,
-                                        image: provider.urlImage.isEmpty
-                                            ? provider.galleryImage?.path ?? ''
-                                            : provider.urlImage,
+                                        image: provider.image,
                                         idStock: _idStockController.text,
                                         stockQuantity: int.tryParse(
                                                 _stockQuantityController
@@ -389,8 +342,71 @@ class DefinitionImageWidget extends StatelessWidget {
     required this.provider,
   }) : _urlController = urlController;
 
+  Future<void> _pick(BuildContext context, ImageSource source) async {
+    final error = await provider.pickImage(source);
+    if (error != null && context.mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  void _askUrl(BuildContext context) {
+    _urlController.text =
+        ProductImageRef.isRemote(provider.image) ? provider.image : '';
+    String? error;
+    showDialog(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Imagen de internet'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Pega la dirección (URL) de una imagen publicada en internet.',
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _urlController,
+                keyboardType: TextInputType.url,
+                autocorrect: false,
+                decoration: InputDecoration(
+                  hintText: 'https://...',
+                  errorText: error,
+                  errorMaxLines: 2,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final message = provider.setImageUrl(_urlController.text);
+                if (message != null) {
+                  setDialogState(() => error = message);
+                  return;
+                }
+                Navigator.of(dialogContext).pop();
+              },
+              child: const Text('Usar imagen'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final image = provider.image;
+    final hasImage = image.isNotEmpty;
+
     return Container(
       height: 200,
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -405,54 +421,17 @@ class DefinitionImageWidget extends StatelessWidget {
               ButtonSearchImage(
                 label: "lbl_gallery".translate,
                 icon: Icons.image,
-                onTap: () async {
-                  final pickedImageGalery = await PhoneImage()
-                      .pickImageFromGallery(ImageSource.gallery);
-                  if (pickedImageGalery != null) {
-                    provider.setGalleryImage(pickedImageGalery);
-                  }
-                },
+                onTap: () => _pick(context, ImageSource.gallery),
               ),
               ButtonSearchImage(
                 label: "lbl_internet_image".translate,
                 icon: Icons.link,
-                onTap: () {
-                  CustomDialgos.showAlertDialog(
-                    context: context,
-                    title: 'Definir URL',
-                    content: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        GeneralTextformfield(
-                          controller: _urlController,
-                          hintText: 'URL',
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return 'Por favor, una url';
-                            }
-                            return null;
-                          },
-                        )
-                      ],
-                    ),
-                    onConfirm: () {
-                      provider.setUrlImage(_urlController.text);
-                      Navigator.pop(context);
-                    },
-                  );
-                },
+                onTap: () => _askUrl(context),
               ),
               ButtonSearchImage(
                 label: "lbl_photo".translate,
                 icon: Icons.camera_alt,
-                onTap: () async {
-                  final pickedImageCamera = await PhoneImage()
-                      .pickImageFromGallery(ImageSource.camera);
-
-                  if (pickedImageCamera != null) {
-                    provider.setGalleryImage(pickedImageCamera);
-                  }
-                },
+                onTap: () => _pick(context, ImageSource.camera),
               ),
             ],
           ),
@@ -464,74 +443,67 @@ class DefinitionImageWidget extends StatelessWidget {
                 color: AppColors.lightwhite,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: provider.urlImage.isNotEmpty
-                  ? CachedNetworkImage(
-                      imageUrl: provider.urlImage,
-                      fit: BoxFit.contain,
-                      errorWidget: (context, url, error) =>
-                          Image.asset(AppImages.imageNotFound),
-                    )
-                  : provider.galleryImage != null
-                      ? SizedBox(
-                          height: double.infinity,
-                          child: Image.file(
-                            provider.galleryImage!,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) {
-                              return Image.asset(
-                                AppImages.imageNotFound,
-                                fit: BoxFit.cover,
-                              );
-                            },
-                          ),
-                        )
-                      : (widget.product != null &&
-                              widget.product!.image.isNotEmpty)
-                          ? SizedBox(
-                              height: double.infinity,
-                              child: widget.product!.image.startsWith('http')
-                                  ? Image.network(
-                                      widget.product!.image,
-                                      fit: BoxFit.contain,
-                                      errorBuilder:
-                                          (context, error, stackTrace) {
-                                        return Image.asset(
-                                          AppImages.imageNotFound,
-                                          fit: BoxFit.cover,
-                                        );
-                                      },
-                                    )
-                                  : Image.file(
-                                      File(widget.product!.image),
-                                      fit: BoxFit.contain,
-                                      errorBuilder:
-                                          (context, error, stackTrace) {
-                                        return Image.asset(
-                                          AppImages.imageNotFound,
-                                          fit: BoxFit.cover,
-                                        );
-                                      },
-                                    ),
-                            )
-                          : Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              spacing: 16,
-                              children: [
-                                const Icon(
-                                  Icons.image_not_supported,
-                                  size: 60,
-                                  color: AppColors.darkgreen,
-                                ),
-                                Text(
-                                  "lbl_no_image_selected".translate,
-                                  style:
-                                      const TextStyle(color: AppColors.black),
-                                ),
-                              ],
+              child: provider.isProcessingImage
+                  ? const Center(child: CircularProgressIndicator())
+                  : hasImage
+                      ? Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            ProductImageView(image: image, fit: BoxFit.contain),
+                            if (ProductImageRef.isLocalPath(image))
+                              const Align(
+                                alignment: Alignment.bottomCenter,
+                                child: _LocalImageWarning(),
+                              ),
+                            Align(
+                              alignment: Alignment.topRight,
+                              child: IconButton.filledTonal(
+                                tooltip: 'Quitar imagen',
+                                icon: const Icon(Icons.close, size: 18),
+                                onPressed: provider.removeImage,
+                              ),
                             ),
+                          ],
+                        )
+                      : Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          spacing: 16,
+                          children: [
+                            const Icon(
+                              Icons.image_not_supported,
+                              size: 60,
+                              color: AppColors.darkgreen,
+                            ),
+                            Text(
+                              "lbl_no_image_selected".translate,
+                              style: const TextStyle(color: AppColors.black),
+                            ),
+                          ],
+                        ),
             ),
           )
         ],
+      ),
+    );
+  }
+}
+
+/// Old products may point to a photo stored only on the phone that took it.
+class _LocalImageWarning extends StatelessWidget {
+  const _LocalImageWarning();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.black54,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: const Text(
+        'Solo visible en este teléfono: vuelve a elegirla para compartirla',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Colors.white, fontSize: 11),
       ),
     );
   }

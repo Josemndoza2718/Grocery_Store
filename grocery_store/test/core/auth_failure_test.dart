@@ -22,16 +22,15 @@ void main() {
     test('known codes have specific Spanish messages', () {
       expect(AuthFailure.fromCode('email-already-in-use').message,
           contains('Ya existe una cuenta'));
-      expect(AuthFailure.fromCode('weak-password').message,
-          contains('débil'));
+      expect(AuthFailure.fromCode('weak-password').message, contains('débil'));
       expect(AuthFailure.fromCode('too-many-requests').message,
           contains('Demasiados intentos'));
       expect(AuthFailure.fromCode('network-request-failed').message,
           contains('conexión'));
       expect(AuthFailure.fromCode('user-disabled').message,
           contains('deshabilitada'));
-      expect(AuthFailure.fromCode('invalid-email').message,
-          contains('inválido'));
+      expect(
+          AuthFailure.fromCode('invalid-email').message, contains('inválido'));
     });
 
     test('unknown codes do not leak technical details to the user', () {

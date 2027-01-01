@@ -1,13 +1,11 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:grocery_store/core/utils/extension.dart';
 import 'package:grocery_store/domain/entities/product.dart';
 import 'package:grocery_store/core/resource/colors.dart';
 import 'package:grocery_store/core/resource/custom_dialgos.dart';
-import 'package:grocery_store/core/resource/images.dart';
 import 'package:grocery_store/ui/views/add_product/add_product_page.dart';
+import 'package:grocery_store/ui/widgets/product_image_view.dart';
 
 class ProductsListWidget extends StatelessWidget {
   const ProductsListWidget({
@@ -119,31 +117,8 @@ class ProductsListWidget extends StatelessWidget {
                               color: AppColors.transparent),
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: listProducts![index].image.contains('http')
-                                ? Image.network(
-                                    listProducts![index].image,
-                                    // height: 100,
-                                    // width: 100,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) {
-                                      return Image.asset(
-                                        AppImages.imageNotFound,
-                                        fit: BoxFit.cover,
-                                      );
-                                    },
-                                  )
-                                : Image.file(
-                                    File(listProducts![index].image),
-                                    // height: 100,
-                                    // width: 100,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (context, error, stackTrace) {
-                                      return Image.asset(
-                                        AppImages.imageNotFound,
-                                        fit: BoxFit.cover,
-                                      );
-                                    },
-                                  ),
+                            child: ProductImageView(
+                                image: listProducts![index].image),
                           ),
                         ),
                         //const SizedBox(height: 10),
