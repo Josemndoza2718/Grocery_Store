@@ -28,9 +28,9 @@ class CartPage extends StatelessWidget {
                   listCarts: provider.visibleCarts.reversed.toList(),
                   // Live catalog: carts take the product images from it.
                   listProducts: context.watch<HomeViewModel>().listProducts,
-                  isActivePanel: provider.isActivePanel,
+                  expandedCartIds: provider.expandedCartIds,
                   moneyConversion: context.watch<Store>().exchangeRate,
-                  onTapPanel: (index) => provider.isActiveListPanel(index),
+                  onTapPanel: (cartId) => provider.toggleCartPanel(cartId),
                   onRemoveCart: (index) => provider.deletedCart(index),
                   onAddProduct: (value, cartId) =>
                       provider.addQuantityProduct(value, cartId),

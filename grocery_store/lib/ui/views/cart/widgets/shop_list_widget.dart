@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:grocery_store/domain/entities/cart.dart';
@@ -19,17 +18,21 @@ class ShopListWidget extends StatefulWidget {
   final int payProduct;
   final Function(String, String) onAddProduct;
   final Function(String, String) onRemoveProduct;
-  final Function(int) onTapPanel;
+
+  /// Toggles the panel of the cart with this id.
+  final Function(String) onTapPanel;
   final Function(String) onRemoveCart;
   final Function(String) onPaymentCart;
   final Function(int, int) onSetQuantityProduct;
   final Function(String, String, String) onChanged;
   final Function(String, int) onSetPayProduct;
-  final List<bool> isActivePanel;
+
+  /// Ids of the expanded carts.
+  final Set<String> expandedCartIds;
 
   const ShopListWidget({
     super.key,
-    this.isActivePanel = const [],
+    this.expandedCartIds = const {},
     this.moneyConversion = 0,
     this.payProduct = 0,
     required this.listCarts,
@@ -51,7 +54,7 @@ class ShopListWidget extends StatefulWidget {
 
 class _ShopListWidgetState extends State<ShopListWidget> {
   final Map<String, TextEditingController> _quantityControllers = {};
-  late CartViewModel viewModel;
+  CartViewModel? viewModel;
 
   @override
   void initState() {
@@ -69,7 +72,7 @@ class _ShopListWidgetState extends State<ShopListWidget> {
               TextEditingController(text: (product.quantityToBuy).toString());
         }
       }
-      viewModel.addListener(_onProductProviderChanged);
+      viewModel!.addListener(_onProductProviderChanged);
     });
   }
 
@@ -161,7 +164,7 @@ class _ShopListWidgetState extends State<ShopListWidget> {
   @override
   void dispose() {
     // Es importante liberar los controladores y remover el listener
-    viewModel.removeListener(_onProductProviderChanged);
+    viewModel?.removeListener(_onProductProviderChanged);
     _quantityControllers.forEach((key, controller) => controller.dispose());
     super.dispose();
   }
@@ -175,17 +178,13 @@ class _ShopListWidgetState extends State<ShopListWidget> {
         child: SingleChildScrollView(
           child: ExpansionPanelList(
             expansionCallback: (panelIndex, isExpanded) =>
-                widget.onTapPanel(panelIndex),
+                widget.onTapPanel(widget.listCarts![panelIndex].id),
             children: widget.listCarts!.map<ExpansionPanel>((Cart cart) {
               return ExpansionPanel(
                 backgroundColor:
                     Theme.of(context).expansionTileTheme.backgroundColor,
                 canTapOnHeader: true,
-                isExpanded: widget.listCarts!.isNotEmpty &&
-                        widget.isActivePanel.length >
-                            widget.listCarts!.indexOf(cart)
-                    ? widget.isActivePanel[widget.listCarts!.indexOf(cart)]
-                    : false,
+                isExpanded: widget.expandedCartIds.contains(cart.id),
                 headerBuilder: (context, isExpanded) {
                   return ListTile(
                       leading: Icon(

@@ -15,8 +15,28 @@ import 'package:uuid/uuid.dart';
 
 class CartViewModel extends ChangeNotifier {
   StreamSubscription<List<Cart>>? _cartsSubscription;
-  Timer? _debounceTimer;
-  final Duration _debounceDuration = const Duration(milliseconds: 1500);
+
+  /// How long quantity edits wait before being saved (one timer per cart,
+  /// so editing a cart never cancels the pending save of another one).
+  final Duration saveDelay;
+  final Map<String, Timer> _saveTimers = {};
+
+  /// Carts with local edits not yet saved. They win over the snapshots that
+  /// arrive from Firestore until they are saved, so an incoming update never
+  /// wipes a quantity the user just changed.
+  final Map<String, Cart> _pendingCarts = {};
+
+  /// Expanded cart panels, by cart id (survive every Firestore update).
+  final Set<String> _expandedCartIds = {};
+
+  bool _disposed = false;
+
+  /// Async work (loading products, saves) may finish after the session was
+  /// closed (logout / store switch): never notify a disposed view model.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
 
   CartViewModel({
     required this.userId,
@@ -28,6 +48,7 @@ class CartViewModel extends ChangeNotifier {
     required this.updateCartUseCases,
     required this.updateProductsUseCases,
     required this.processPaymentUseCase,
+    this.saveDelay = const Duration(milliseconds: 1500),
   }) {
     getAllCarts();
   }
@@ -60,8 +81,6 @@ class CartViewModel extends ChangeNotifier {
   Cart? _selectedCartForCheckout;
   double _subTotal = 0;
 
-  List<bool> _isActivePanel = [];
-
   final List<String> _hiddenCartIds = [];
 
   final int _payPart = 0;
@@ -71,7 +90,8 @@ class CartViewModel extends ChangeNotifier {
 
   double get subTotal => _subTotal;
   int get payPart => _payPart;
-  List<bool> get isActivePanel => _isActivePanel;
+  Set<String> get expandedCartIds => Set.unmodifiable(_expandedCartIds);
+  bool isCartExpanded(String cartId) => _expandedCartIds.contains(cartId);
   List<Product> get listProductsByCar => listProducts;
   Cart? get selectedCartForCheckout => _selectedCartForCheckout;
   double get discount => _discount;
@@ -99,8 +119,8 @@ class CartViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void isActiveListPanel(int index) {
-    _isActivePanel[index] = !_isActivePanel[index];
+  void toggleCartPanel(String cartId) {
+    if (!_expandedCartIds.remove(cartId)) _expandedCartIds.add(cartId);
     notifyListeners();
   }
 
@@ -250,16 +270,54 @@ class CartViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Schedules saving [cartId] after [saveDelay] (restarted on every edit of
+  /// that cart only).
   void _saveCartDebounced(String cartId) {
-    if (_debounceTimer?.isActive ?? false) _debounceTimer?.cancel();
+    final index = listCarts.indexWhere((c) => c.id == cartId);
+    if (index == -1) return;
+    _pendingCarts[cartId] = listCarts[index];
+    _saveTimers.remove(cartId)?.cancel();
+    _saveTimers[cartId] = Timer(saveDelay, () => _flushCart(cartId));
+  }
 
-    _debounceTimer = Timer(_debounceDuration, () async {
-      final cartIndex = listCarts.indexWhere((c) => c.id == cartId);
-      if (cartIndex != -1) {
-        final cart = listCarts[cartIndex];
-        await updateCartUseCases.call(cart);
-      }
-    });
+  Future<void> _flushCart(String cartId) async {
+    _saveTimers.remove(cartId);
+    final cart = _pendingCarts[cartId];
+    if (cart == null) return;
+    await _save(cart);
+  }
+
+  /// Saves [cart] now, replacing any pending save of it.
+  Future<bool> _saveNow(Cart cart) async {
+    _saveTimers.remove(cart.id)?.cancel();
+    _pendingCarts[cart.id] = cart;
+    final index = listCarts.indexWhere((c) => c.id == cart.id);
+    if (index != -1) listCarts[index] = cart;
+    return _save(cart);
+  }
+
+  Future<bool> _save(Cart cart) async {
+    final result = await updateCartUseCases.call(cart);
+    // Keep the local version only if the user edited the cart again while
+    // it was being saved (a new save is scheduled for it).
+    if (!_saveTimers.containsKey(cart.id) &&
+        identical(_pendingCarts[cart.id], cart)) {
+      _pendingCarts.remove(cart.id);
+    }
+    return result.fold(
+      onSuccess: (_) => true,
+      onError: (failure) {
+        debugPrint('Error saving cart ${cart.id}: ${failure.message}');
+        return false;
+      },
+    );
+  }
+
+  /// Forgets any pending save of [cartId] (the cart is deleted or paid: a
+  /// late save would bring it back).
+  void _discardPending(String cartId) {
+    _saveTimers.remove(cartId)?.cancel();
+    _pendingCarts.remove(cartId);
   }
 
   //Car_Products
@@ -293,7 +351,7 @@ class CartViewModel extends ChangeNotifier {
         },
         onError: (failure) {
           // Handle error (maybe set a local error state or notify UI via a callback/listener if architecture allows)
-          print('Error creating cart: ${failure.message}');
+          debugPrint('Error creating cart: ${failure.message}');
         },
       );
     }
@@ -318,23 +376,13 @@ class CartViewModel extends ChangeNotifier {
         // Create a defensive copy starting with quantity 1
         listProductsAddCart.add(products.copyWith(quantity: 1));
 
-        final result = await updateCartUseCases.call(
-          element.copyWith(
-            products: listProductsAddCart,
-            updatedAt: DateTime.now(),
-          ),
-        );
-
-        return result.fold(
-          onSuccess: (_) {
-            notifyListeners();
-            return true;
-          },
-          onError: (failure) {
-            print('Error updating cart: ${failure.message}');
-            return false;
-          },
-        );
+        // Saved right away, together with any pending quantity change.
+        final saved = await _saveNow(element.copyWith(
+          products: listProductsAddCart,
+          updatedAt: DateTime.now(),
+        ));
+        notifyListeners();
+        return saved;
       } else {
         //print("No Agregado al carrito ${element.id}");
       }
@@ -349,8 +397,14 @@ class CartViewModel extends ChangeNotifier {
     await _cartsSubscription?.cancel();
     _cartsSubscription = getCartsUseCases.callStream().listen(
       (carts) {
-        listCarts = carts;
-        _isActivePanel = List.filled(listCarts.length, false);
+        final ids = {for (final c in carts) c.id};
+        // Carts deleted or paid elsewhere: drop their pending save and panel.
+        for (final id in _pendingCarts.keys.toList()) {
+          if (!ids.contains(id)) _discardPending(id);
+        }
+        _expandedCartIds.removeWhere((id) => !ids.contains(id));
+        // Local unsaved edits win over the incoming copy.
+        listCarts = [for (final c in carts) _pendingCarts[c.id] ?? c];
         notifyListeners();
       },
       onError: (Object error) {
@@ -371,10 +425,13 @@ class CartViewModel extends ChangeNotifier {
   }
 
   Future<void> deletedCart(String id) async {
+    _discardPending(id);
+    _expandedCartIds.remove(id);
     final result = await deleteCartUseCases.call(id);
     result.fold(
       onSuccess: (_) {},
-      onError: (failure) => print('Error deleting cart: ${failure.message}'),
+      onError: (failure) =>
+          debugPrint('Error deleting cart: ${failure.message}'),
     );
   }
 
@@ -383,14 +440,8 @@ class CartViewModel extends ChangeNotifier {
       if (element.id == cartId) {
         element.products.removeWhere((product) => product.id == productId);
         element.updatedAt = DateTime.now();
-
-        final result = await updateCartUseCases.call(element);
-
-        result.fold(
-          onSuccess: (_) => notifyListeners(),
-          onError: (failure) =>
-              print('Error updating product in cart: ${failure.message}'),
-        );
+        notifyListeners();
+        await _saveNow(element);
         break;
       }
     }
@@ -398,8 +449,18 @@ class CartViewModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     _cartsSubscription?.cancel();
-    _debounceTimer?.cancel();
+    // Session ending (logout / store switch): save what is still pending
+    // instead of losing it.
+    for (final timer in _saveTimers.values) {
+      timer.cancel();
+    }
+    _saveTimers.clear();
+    for (final cart in _pendingCarts.values.toList()) {
+      updateCartUseCases.call(cart);
+    }
+    _pendingCarts.clear();
     super.dispose();
   }
 
@@ -422,10 +483,11 @@ class CartViewModel extends ChangeNotifier {
           message: 'No se encontró el carrito a cobrar');
     }
 
-    // Drop any pending debounced save: the sale is built from the current state.
-    _debounceTimer?.cancel();
-
+    // The sale is built from the current (local) state; a late save after
+    // the payment would bring the deleted cart back.
     final cart = listCarts[index];
+    final hadPending = _pendingCarts.containsKey(cartId);
+    _discardPending(cartId);
     final sale = CheckoutData(
       iva: iva,
       discount: _discount,
@@ -448,6 +510,8 @@ class CartViewModel extends ChangeNotifier {
       },
       onError: (failure) {
         debugPrint('Error processing payment: ${failure.message}');
+        // The cart still exists: keep the user's unsaved edits.
+        if (hadPending) _saveCartDebounced(cartId);
         return failure;
       },
     );
