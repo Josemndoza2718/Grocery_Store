@@ -66,11 +66,15 @@ _Nada pendiente de prueba._
 (productos, cantidades y total) directamente desde la tarjeta del carrito,
 sin pasar por la pantalla de factura.
 
-**Situación actual.** El botón **"Enviar factura"** vive en la pestaña de
-factura (`lib/ui/views/check/check_page.dart`), cuyo título en la app es
-"Historial de ventas" (`lbl_check`). Captura la factura como imagen
-(`screenshot`) y la comparte con `share_plus`. Solo sirve para el carrito que
-se preparó para cobrar.
+**Situación actual.** El botón **"Enviar factura"** está en la pestaña
+**Factura** (`lib/ui/views/check/check_page.dart`) — confirmado por el
+usuario el 2027-01-01. Captura la factura como imagen (`screenshot`) y la
+comparte con `share_plus`. Solo sirve para el carrito que se preparó para
+cobrar.
+
+> Nota: el título que muestra esa pestaña es "Historial de ventas"
+> (`lbl_check` en `es.json`), igual que la pantalla del historial. Es un
+> error de texto: debería decir "Factura".
 
 **Alcance.**
 - [ ] Nuevo botón **"Compartir carrito"** en cada tarjeta de
@@ -81,6 +85,8 @@ se preparó para cobrar.
 - [ ] Reutilizar el widget de la factura (`CheckWidget`) o extraer uno común
       para que ambas imágenes se vean igual.
 - [ ] Decidir qué pasa con el botón actual "Enviar factura" (ver preguntas).
+- [ ] Corregir el título de la pestaña Factura (`lbl_check`: "Historial de
+      ventas" → "Factura").
 
 **Criterios de aceptación.**
 - Desde cualquier carrito se comparte su estado actual sin cobrarlo.
@@ -92,8 +98,6 @@ se preparó para cobrar.
 - ¿El botón "Enviar factura" de la pestaña de factura **se elimina** o se
   mantiene además del nuevo?
 - ¿La imagen del carrito lleva IVA, descuento y delivery, o solo subtotal?
-- Aprovechar para resolver la confusión de nombres: la pestaña de factura y
-  la pantalla de historial se llaman ambas "Historial de ventas".
 
 ---
 
@@ -271,6 +275,8 @@ hace falta el **costo** de cada producto, que hoy no se guarda:
 
 Entradas más recientes primero.
 
+- **2027-01-01** — Aclarado en ACT-01: el botón a trasladar es "Enviar
+  factura" de la pestaña **Factura**; se añade corregir su título.
 - **2027-01-01** — Se crea este diario. Se registran las nuevas tareas
   ACT-01 a ACT-04 (compartir carrito, tasas automáticas, interfaces por rol,
   analítica), la limpieza técnica ACT-07 y se pospone la publicación en Play
